@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
   description TEXT,
   key_value TEXT NOT NULL,
   user_id VARCHAR(255),
+  usage INTEGER DEFAULT 0,
+  rate_limit INTEGER DEFAULT 100,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_api_keys_user_id FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -21,6 +23,9 @@ CREATE INDEX IF NOT EXISTS idx_api_keys_created_at ON api_keys(created_at);
 
 -- Create index on user_id for faster queries
 CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id);
+
+-- Create index on usage for faster queries (helpful for analytics)
+CREATE INDEX IF NOT EXISTS idx_api_keys_usage ON api_keys(usage);
 
 -- Function to automatically update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()

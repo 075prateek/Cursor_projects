@@ -14,6 +14,8 @@ function formatApiKeyData(row) {
     name: row.name,
     description: normalizeDescription(row.description),
     key: row.key_value,
+    usage: row.usage ?? 0,
+    rateLimit: row.rate_limit ?? 100,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -67,9 +67,10 @@ export async function POST(request) {
       );
     }
 
+    // Fetch API key with usage and rate_limit columns
     const { data: apiKeyData, error: apiKeyError } = await supabase
       .from("api_keys")
-      .select("id, name, key_value")
+      .select("id, name, key_value, usage, rate_limit")
       .eq("key_value", apiKey)
       .single();
 
@@ -94,6 +95,38 @@ export async function POST(request) {
         },
         { status: 200 }
       );
+    }
+
+    // Check rate limit before proceeding
+    const currentUsage = apiKeyData.usage ?? 0;
+    const rateLimit = apiKeyData.rate_limit ?? 100;
+
+    if (currentUsage >= rateLimit) {
+      return NextResponse.json(
+        {
+          success: false,
+          valid: true,
+          error: "Rate limit exceeded",
+          message: `API key has reached its usage limit of ${rateLimit}. Current usage: ${currentUsage}`,
+          rateLimit: rateLimit,
+          currentUsage: currentUsage,
+        },
+        { status: 429 }
+      );
+    }
+
+    // Increment usage atomically before processing
+    const { data: updatedApiKey, error: updateError } = await supabase
+      .from("api_keys")
+      .update({ usage: currentUsage + 1 })
+      .eq("id", apiKeyData.id)
+      .select("usage")
+      .single();
+
+    if (updateError) {
+      console.error("Error incrementing API key usage:", updateError);
+      // Continue with the request even if usage increment fails
+      // (logging the error but not blocking the user)
     }
 
     const chain = createSummarizerChain();

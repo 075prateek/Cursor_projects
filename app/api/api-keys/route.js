@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth, getUserIdFromSession } from "../../../lib/auth.js";
+import { requireAuth, getUserIdFromSession, getSession } from "../../../lib/auth.js";
 import { supabase } from "../../../lib/supabaseClient.js";
 
 const DEFAULT_DESCRIPTION = "No description provided";
@@ -18,6 +18,8 @@ function formatApiKeyData(row) {
     name: row.name,
     description: normalizeDescription(row.description),
     key: row.key_value,
+    usage: row.usage ?? 0,
+    rateLimit: row.rate_limit ?? 100,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -119,32 +121,97 @@ export async function POST(request) {
       key_length: key?.length,
     });
 
-    // First, verify the user exists in Supabase
-    const { data: userCheck, error: userError } = await supabase
-      .from("users")
-      .select("id")
-      .eq("id", userId)
-      .single();
-
-    if (userError || !userCheck) {
-      console.error("User verification failed:", {
-        userId,
-        userError: userError?.message,
-        userCheck,
-      });
+    // Ensure the user exists in Supabase with the session user ID
+    const session = await getSession();
+    if (!session?.user) {
       return NextResponse.json(
         {
           success: false,
-          error: "User not found. Please sign in again.",
-          message: "User validation failed",
+          error: "Session not found. Please sign in again.",
         },
         { status: 401 }
       );
     }
 
-    console.log("User verified. Proceeding with API key creation...");
+    // Check if user exists by ID
+    let { data: userCheck, error: userError } = await supabase
+      .from("users")
+      .select("id")
+      .eq("id", userId)
+      .single();
 
-    // Insert the API key
+    // If user doesn't exist by ID, create them
+    if (userError && userError.code === "PGRST116") {
+      console.log("User not found in Supabase, creating user with ID:", userId);
+      const { data: newUser, error: createError } = await supabase
+        .from("users")
+        .insert({
+          id: userId,
+          email: session.user.email,
+          name: session.user.name || null,
+          image: session.user.image || null,
+        })
+        .select("id")
+        .single();
+
+      if (createError) {
+        console.error("Error creating user in Supabase:", {
+          userId,
+          error: createError.message,
+          details: createError.details,
+          code: createError.code,
+        });
+        
+        // If it's a unique constraint violation, user might exist with different ID
+        if (createError.code === "23505") {
+          // Check by email to see if user exists
+          const { data: existingUser } = await supabase
+            .from("users")
+            .select("id")
+            .eq("email", session.user.email)
+            .single();
+          
+          if (existingUser) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: "User account mismatch. Please sign out and sign in again to sync your account.",
+                message: "Your account exists but with a different ID.",
+              },
+              { status: 401 }
+            );
+          }
+        }
+        
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Failed to create user record. Please sign in again.",
+            message: createError.message,
+          },
+          { status: 500 }
+        );
+      }
+      console.log("User created successfully in Supabase with ID:", newUser?.id);
+    } else if (userError) {
+      console.error("Error checking user in Supabase:", {
+        userId,
+        error: userError.message,
+        code: userError.code,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Failed to verify user. Please sign in again.",
+          message: userError.message,
+        },
+        { status: 500 }
+      );
+    } else {
+      console.log("User verified with ID:", userCheck?.id, "Proceeding with API key creation...");
+    }
+
+    // Insert the API key with default rate limiting values
     const { data: insertData, error: insertError } = await supabase
       .from("api_keys")
       .insert({
@@ -153,6 +220,8 @@ export async function POST(request) {
         description: finalDescription,
         key_value: key,
         user_id: userId,
+        usage: 0, // Initialize usage to 0
+        rate_limit: 100, // Default rate limit of 100 requests
       })
       .select()
       .single();
