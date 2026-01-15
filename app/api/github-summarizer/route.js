@@ -1,6 +1,6 @@
-import { query } from "../../../lib/db.js";
 import { NextResponse } from "next/server";
 import { requireAuth } from "../../../lib/auth.js";
+import { supabase } from "../../../lib/supabaseClient.js";
 import { ChatOpenAI } from "@langchain/openai";
 import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { z } from "zod";
@@ -67,17 +67,30 @@ export async function POST(request) {
       );
     }
 
-    const result = await query(
-      "SELECT id, name, key_value FROM api_keys WHERE key_value = $1",
-      [apiKey]
-    );
+    const { data: apiKeyData, error: apiKeyError } = await supabase
+      .from("api_keys")
+      .select("id, name, key_value")
+      .eq("key_value", apiKey)
+      .single();
 
-    if (result.rows.length === 0) {
+    if (apiKeyError || !apiKeyData) {
+      if (apiKeyError?.code === "PGRST116") {
+        return NextResponse.json(
+          {
+            success: false,
+            valid: false,
+            error: "Invalid API key",
+          },
+          { status: 200 }
+        );
+      }
+      console.error("Error validating API key:", apiKeyError);
       return NextResponse.json(
         {
           success: false,
           valid: false,
-          error: "Invalid API key",
+          error: "Failed to validate API key",
+          message: apiKeyError?.message,
         },
         { status: 200 }
       );
@@ -94,8 +107,8 @@ export async function POST(request) {
         success: true,
         valid: true,
         data: {
-          id: result.rows[0].id,
-          name: result.rows[0].name,
+          id: apiKeyData.id,
+          name: apiKeyData.name,
           summary: response.summary,
           cool_facts: response.cool_facts,
         },

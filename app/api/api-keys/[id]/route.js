@@ -1,47 +1,83 @@
-import { query } from "../../../../lib/db.js";
 import { NextResponse } from "next/server";
-import { requireAuth } from "../../../../lib/auth.js";
+import { requireAuth, getUserIdFromSession } from "../../../../lib/auth.js";
+import { supabase } from "../../../../lib/supabaseClient.js";
+
+const DEFAULT_DESCRIPTION = "No description provided";
+
+function normalizeDescription(description) {
+  return description?.trim() || DEFAULT_DESCRIPTION;
+}
+
+function formatApiKeyData(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: normalizeDescription(row.description),
+    key: row.key_value,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 export async function GET(request, { params }) {
   const authError = await requireAuth();
   if (authError) return authError;
+
+  const userId = await getUserIdFromSession();
+  if (!userId) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Unable to identify user",
+      },
+      { status: 401 }
+    );
+  }
+
   try {
     const { id } = params;
 
-    const result = await query(
-      "SELECT id, name, description, key_value as key, created_at as \"createdAt\", updated_at as \"updatedAt\" FROM api_keys WHERE id = $1",
-      [id]
-    );
+    const { data, error } = await supabase
+      .from("api_keys")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
 
-    if (result.rows.length === 0) {
+    if (error) {
+      if (error.code === "PGRST116") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "API key not found",
+          },
+          { status: 404 }
+        );
+      }
+      console.error("Error fetching API key:", error);
       return NextResponse.json(
         {
           success: false,
-          error: "API key not found",
+          error: "Failed to fetch API key",
+          message: error.message,
         },
-        { status: 404 }
+        { status: 500 }
       );
     }
-
-    const defaultDescription = "No description provided";
-    const data = {
-      ...result.rows[0],
-      description: result.rows[0].description?.trim() || defaultDescription,
-    };
 
     return NextResponse.json(
       {
         success: true,
-        data: data,
+        data: formatApiKeyData(data),
       },
       { status: 200 }
     );
   } catch (error) {
-    console.error("Error fetching API key:", error);
+    console.error("Error in GET /api/api-keys/[id]:", error);
     return NextResponse.json(
       {
         success: false,
-        error: "Failed to fetch API key",
+        error: "Failed to process request",
         message: error.message,
       },
       { status: 500 }
@@ -52,6 +88,17 @@ export async function GET(request, { params }) {
 export async function PUT(request, { params }) {
   const authError = await requireAuth();
   if (authError) return authError;
+
+  const userId = await getUserIdFromSession();
+  if (!userId) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Unable to identify user",
+      },
+      { status: 401 }
+    );
+  }
 
   try {
     const { id } = params;
@@ -68,42 +115,54 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const defaultDescription = "No description provided";
-    const finalDescription = description?.trim() || defaultDescription;
+    const finalDescription = normalizeDescription(description);
 
-    const result = await query(
-      "UPDATE api_keys SET name = $1, description = $2, key_value = $3 WHERE id = $4 RETURNING id, name, description, key_value as key, created_at as \"createdAt\", updated_at as \"updatedAt\"",
-      [name, finalDescription, key, id]
-    );
+    const { data, error } = await supabase
+      .from("api_keys")
+      .update({
+        name,
+        description: finalDescription,
+        key_value: key,
+      })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select()
+      .single();
 
-    if (result.rows.length === 0) {
+    if (error) {
+      if (error.code === "PGRST116") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "API key not found",
+          },
+          { status: 404 }
+        );
+      }
+      console.error("Error updating API key:", error);
       return NextResponse.json(
         {
           success: false,
-          error: "API key not found",
+          error: "Failed to update API key",
+          message: error.message,
         },
-        { status: 404 }
+        { status: 500 }
       );
     }
-
-    const data = {
-      ...result.rows[0],
-      description: result.rows[0].description || defaultDescription,
-    };
 
     return NextResponse.json(
       {
         success: true,
-        data: data,
+        data: formatApiKeyData(data),
       },
       { status: 200 }
     );
   } catch (error) {
-    console.error("Error updating API key:", error);
+    console.error("Error in PUT /api/api-keys/[id]:", error);
     return NextResponse.json(
       {
         success: false,
-        error: "Failed to update API key",
+        error: "Failed to process request",
         message: error.message,
       },
       { status: 500 }
@@ -115,20 +174,46 @@ export async function DELETE(request, { params }) {
   const authError = await requireAuth();
   if (authError) return authError;
 
+  const userId = await getUserIdFromSession();
+  if (!userId) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Unable to identify user",
+      },
+      { status: 401 }
+    );
+  }
+
   try {
     const { id } = params;
 
-    const result = await query("DELETE FROM api_keys WHERE id = $1 RETURNING id", [
-      id,
-    ]);
+    const { data, error } = await supabase
+      .from("api_keys")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select()
+      .single();
 
-    if (result.rows.length === 0) {
+    if (error) {
+      if (error.code === "PGRST116") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "API key not found",
+          },
+          { status: 404 }
+        );
+      }
+      console.error("Error deleting API key:", error);
       return NextResponse.json(
         {
           success: false,
-          error: "API key not found",
+          error: "Failed to delete API key",
+          message: error.message,
         },
-        { status: 404 }
+        { status: 500 }
       );
     }
 
@@ -140,11 +225,11 @@ export async function DELETE(request, { params }) {
       { status: 200 }
     );
   } catch (error) {
-    console.error("Error deleting API key:", error);
+    console.error("Error in DELETE /api/api-keys/[id]:", error);
     return NextResponse.json(
       {
         success: false,
-        error: "Failed to delete API key",
+        error: "Failed to process request",
         message: error.message,
       },
       { status: 500 }
