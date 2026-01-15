@@ -1,5 +1,6 @@
 import { query } from "../../../lib/db.js";
 import { NextResponse } from "next/server";
+import { requireAuth } from "../../../lib/auth.js";
 import { ChatOpenAI } from "@langchain/openai";
 import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { z } from "zod";
@@ -39,6 +40,9 @@ const createSummarizerChain = () => {
 };
 
 export async function POST(request) {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { apiKey, readmeContent } = body;

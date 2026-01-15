@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter, usePathname } from "next/navigation";
+import { useSession, signIn } from "next-auth/react";
 import { useState } from "react";
 
 const Sidebar = ({ isOpen, onClose, isCollapsed, onToggleCollapse }) => {
   const router = useRouter();
   const pathname = usePathname();
+  const { data: session, status } = useSession();
 
   const handleNavigation = (path) => {
     router.push(path);

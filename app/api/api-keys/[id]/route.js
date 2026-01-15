@@ -1,7 +1,10 @@
 import { query } from "../../../../lib/db.js";
 import { NextResponse } from "next/server";
+import { requireAuth } from "../../../../lib/auth.js";
 
 export async function GET(request, { params }) {
+  const authError = await requireAuth();
+  if (authError) return authError;
   try {
     const { id } = params;
 
@@ -47,6 +50,9 @@ export async function GET(request, { params }) {
 }
 
 export async function PUT(request, { params }) {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const { id } = params;
     const body = await request.json();
@@ -106,6 +112,9 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const { id } = params;
 

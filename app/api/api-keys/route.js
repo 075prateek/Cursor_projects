@@ -1,7 +1,10 @@
 import { query } from "../../../lib/db.js";
 import { NextResponse } from "next/server";
+import { requireAuth } from "../../../lib/auth.js";
 
-export async function GET() {
+export async function GET(request) {
+  const authError = await requireAuth();
+  if (authError) return authError;
   try {
     const result = await query(
       "SELECT id, name, description, key_value as key, created_at as \"createdAt\", updated_at as \"updatedAt\" FROM api_keys ORDER BY created_at DESC"
@@ -34,6 +37,9 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const authError = await requireAuth();
+  if (authError) return authError;
+
   try {
     const body = await request.json();
     const { name, description, key } = body;
