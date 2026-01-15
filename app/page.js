@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useSession, signIn, signOut } from "next-auth/react";
 import AppLayout from "./components/AppLayout";
+import ApiDemo from "./components/ApiDemo";
 
 const HomePage = () => {
   const router = useRouter();
@@ -341,6 +342,19 @@ const HomePage = () => {
               </p>
             </div>
           </div>
+        </section>
+
+        {/* API Demo Section */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 md:py-20">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-4">
+              Try It Out
+            </h2>
+            <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+              Test our GitHub Summarizer API with a live demo. Edit the payload and see the results in real-time.
+            </p>
+          </div>
+          <ApiDemo />
         </section>
 
         {/* CTA Section */}
